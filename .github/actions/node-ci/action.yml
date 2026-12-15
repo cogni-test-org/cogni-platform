@@ -1,0 +1,100 @@
+name: Node CI Lane
+description: >-
+  Composite CI lane preserving bare job check names (static, build) per story.0052.
+inputs:
+  lane:
+    description: "CI lane: static | build"
+    required: true
+  image-name:
+    description: "GHCR image repository (e.g. ghcr.io/cogni-test-org/proto-dao-alpha)"
+    required: false
+    default: ""
+  push-image:
+    description: "Push image to GHCR when true"
+    required: false
+    default: "false"
+
+runs:
+  using: composite
+  steps:
+    - name: Verify zero vendored platform packages
+      if: inputs.lane == 'static'
+      shell: bash
+      run: |
+        if [ -d packages ]; then
+          echo "ERROR: Sovereign node repo must NOT vendor platform packages/"
+          find packages -maxdepth 2
+          exit 1
+        fi
+        echo "OK: 0 vendored platform packages/"
+
+    - uses: pnpm/action-setup@v4
+      if: inputs.lane == 'static'
+      with:
+        version: "9.15.9"
+
+    - uses: actions/setup-node@v4
+      if: inputs.lane == 'static'
+      with:
+        node-version: "22"
+        cache: pnpm
+
+    - name: Install dependencies (frozen lockfile)
+      if: inputs.lane == 'static'
+      shell: bash
+      run: pnpm install --frozen-lockfile
+
+    - name: Typecheck
+      if: inputs.lane == 'static'
+      shell: bash
+      run: pnpm typecheck
+
+    - name: Build app
+      if: inputs.lane == 'static'
+      shell: bash
+      run: pnpm build
+
+    - name: Run platform conformance and node tests
+      if: inputs.lane == 'static'
+      shell: bash
+      run: pnpm test
+
+    - name: Login to GHCR
+      if: inputs.lane == 'build' && inputs.push-image == 'true'
+      uses: docker/login-action@v3
+      with:
+        registry: ghcr.io
+        username: ${{ github.actor }}
+        password: ${{ env.GITHUB_TOKEN }}
+
+    - name: Build and smoke-test container image
+      if: inputs.lane == 'build'
+      shell: bash
+      run: |
+        SHA="${GITHUB_SHA}"
+        IMG="${{ inputs.image-name }}"
+        if [ -z "$IMG" ]; then
+          IMG="ghcr.io/$(echo "${GITHUB_REPOSITORY}" | tr '[:upper:]' '[:lower:]')"
+        fi
+        TAG="${IMG}:sha-${SHA}"
+        docker build --build-arg BUILD_SHA="${SHA}" -t "${TAG}" .
+        CID=$(docker run -d -p 13200:3200 "${TAG}")
+        trap 'docker rm -f "$CID" >/dev/null 2>&1 || true' EXIT
+        for i in $(seq 1 20); do
+          if curl -fsS http://127.0.0.1:13200/readyz >/dev/null 2>&1; then
+            break
+          fi
+          sleep 0.5
+        done
+        echo "=== /readyz ==="
+        curl -fsS http://127.0.0.1:13200/readyz && echo
+        echo "=== /version ==="
+        curl -fsS http://127.0.0.1:13200/version && echo
+        echo "=== /.well-known/agent.json ==="
+        curl -fsS http://127.0.0.1:13200/.well-known/agent.json && echo
+        echo "=== /api/v1/info ==="
+        curl -fsS http://127.0.0.1:13200/api/v1/info && echo
+        if [ "${{ inputs.push-image }}" = "true" ]; then
+          docker push "${TAG}"
+          echo "Pushed ${TAG}"
+        fi

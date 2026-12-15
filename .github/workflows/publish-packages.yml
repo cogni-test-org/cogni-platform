@@ -1,0 +1,123 @@
+name: Publish Platform Packages
+
+on:
+  push:
+    tags:
+      - "train-v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release tag and package version (e.g. 0.1.1-pr.1.abcdef1)"
+        required: true
+        type: string
+      prerelease:
+        description: "Mark GitHub Release as prerelease"
+        required: true
+        default: true
+        type: boolean
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: "9.15.9"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: pnpm test
+
+      - name: Determine version, tag, rewrite workspace deps, and pack assets
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "push" ]; then
+            TAG="${GITHUB_REF_NAME}"
+            VERSION="${TAG#train-v}"
+            PRERELEASE="false"
+          else
+            VERSION="${{ inputs.version }}"
+            TAG="preview-v${VERSION}"
+            PRERELEASE="${{ inputs.prerelease }}"
+          fi
+          mkdir -p dist-assets
+          node - <<'NODE' "${TAG}" "${VERSION}"
+          const fs = require("node:fs");
+          const path = require("node:path");
+          const [,, tag, version] = process.argv;
+          const pkgDirs = ["packages/extension-kit", "packages/node-host", "packages/node-app"];
+          const urlMap = {};
+          for (const dir of pkgDirs) {
+            const p = JSON.parse(fs.readFileSync(path.join(dir, "package.json"), "utf8"));
+            const tarball = `${p.name.replace("@", "").replace("/", "-")}-${version}.tgz`;
+            urlMap[p.name] = {
+              url: `https://github.com/cogni-test-org/cogni-platform/releases/download/${tag}/${tarball}`,
+              tarball,
+              version,
+            };
+          }
+          for (const dir of pkgDirs) {
+            const pkgPath = path.join(dir, "package.json");
+            const p = JSON.parse(fs.readFileSync(pkgPath, "utf8"));
+            p.version = version;
+            for (const depName of Object.keys(p.dependencies || {})) {
+              if (urlMap[depName] && String(p.dependencies[depName]).startsWith("workspace:")) {
+                p.dependencies[depName] = urlMap[depName].url;
+              }
+            }
+            for (const peerName of Object.keys(p.peerDependencies || {})) {
+              if (urlMap[peerName] && String(p.peerDependencies[peerName]).startsWith("workspace:")) {
+                p.peerDependencies[peerName] = urlMap[peerName].version;
+              }
+            }
+            fs.writeFileSync(pkgPath, JSON.stringify(p, null, 2) + "\n");
+          }
+          NODE
+
+          for dir in packages/extension-kit packages/node-host packages/node-app; do
+            (cd "$dir" && pnpm pack --pack-destination ../../dist-assets)
+          done
+
+          node - <<'NODE' "${TAG}" "${VERSION}" "${PRERELEASE}"
+          const fs = require("node:fs");
+          const crypto = require("node:crypto");
+          const [,, tag, version, prerelease] = process.argv;
+          const files = fs.readdirSync("dist-assets").filter((f) => f.endsWith(".tgz")).sort();
+          const manifest = {
+            tag,
+            version,
+            prerelease: prerelease === "true",
+            commitSha: process.env.GITHUB_SHA,
+            assets: files.map((file) => {
+              const buf = fs.readFileSync(`dist-assets/${file}`);
+              return {
+                file,
+                url: `https://github.com/cogni-test-org/cogni-platform/releases/download/${tag}/${file}`,
+                sha256: crypto.createHash("sha256").update(buf).digest("hex"),
+              };
+            }),
+          };
+          fs.writeFileSync("dist-assets/release-manifest.json", JSON.stringify(manifest, null, 2) + "\n");
+          NODE
+          echo "RELEASE_TAG=${TAG}" >> "$GITHUB_ENV"
+          echo "RELEASE_PRERELEASE=${PRERELEASE}" >> "$GITHUB_ENV"
+
+      - name: Create or update GitHub Release with packed tarballs
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" dist-assets/* --clobber
+          else
+            FLAG=""
+            if [ "$RELEASE_PRERELEASE" = "true" ]; then FLAG="--prerelease"; fi
+            gh release create "$RELEASE_TAG" dist-assets/* $FLAG --title "$RELEASE_TAG" --notes "Platform release $RELEASE_TAG from ${GITHUB_SHA}"
+          fi

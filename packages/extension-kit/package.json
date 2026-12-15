@@ -1,0 +1,23 @@
+{
+  "name": "@cogni-test-org/extension-kit",
+  "version": "0.1.0",
+  "license": "LicenseRef-PolyForm-Shield-1.0.0",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    }
+  },
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsup && tsc -b --force",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "node --test tests/extension-kit.test.mjs"
+  }
+}

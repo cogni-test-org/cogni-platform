@@ -1,0 +1,31 @@
+{
+  "schemaVersion": "cogni.starter-catalog.v1",
+  "platformRepo": "cogni-test-org/cogni-platform",
+  "templates": [
+    {
+      "id": "dao-webapp-default",
+      "owner": "cogni-test-org",
+      "repo": "starter-dao-webapp",
+      "kind": "full-app",
+      "status": "active",
+      "description": "Default DAO-governed webapp starter consuming compiled @cogni-test-org/node-app, node-host, and extension-kit",
+      "packages": [
+        "@cogni-test-org/extension-kit",
+        "@cogni-test-org/node-host",
+        "@cogni-test-org/node-app"
+      ]
+    },
+    {
+      "id": "agent-service",
+      "owner": "cogni-test-org",
+      "repo": "starter-agent-service",
+      "kind": "agent-only",
+      "status": "active",
+      "description": "Headless AI agent service starter consuming @cogni-test-org/node-host and extension-kit without UI shell",
+      "packages": [
+        "@cogni-test-org/extension-kit",
+        "@cogni-test-org/node-host"
+      ]
+    }
+  ]
+}

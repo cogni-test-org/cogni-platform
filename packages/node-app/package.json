@@ -1,0 +1,32 @@
+{
+  "name": "@cogni-test-org/node-app",
+  "version": "0.1.0",
+  "license": "LicenseRef-PolyForm-Shield-1.0.0",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./tailwind-source.css": "./tailwind-source.css"
+  },
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist",
+    "tailwind-source.css"
+  ],
+  "peerDependencies": {
+    "@cogni-test-org/extension-kit": "workspace:*",
+    "@cogni-test-org/node-host": "workspace:*"
+  },
+  "devDependencies": {
+    "@cogni-test-org/node-host": "workspace:*"
+  },
+  "scripts": {
+    "build": "tsup && tsc -b --force",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "node --test tests/node-app.test.mjs"
+  }
+}

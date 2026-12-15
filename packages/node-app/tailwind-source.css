@@ -1,0 +1,3 @@
+/* Scan published JS and workspace sources for compiled UI package tokens (knowledge-base-ui pattern). */
+@source "./src/**/*.{ts,tsx}";
+@source "./dist/**/*.js";
