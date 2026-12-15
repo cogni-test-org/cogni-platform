@@ -1,3 +1,4 @@
 /* Scan published JS and workspace sources for compiled UI package tokens (knowledge-base-ui pattern). */
+/* v0.2.0 adds statusBadges pill surface utilities in dist/index.js */
 @source "./src/**/*.{ts,tsx}";
 @source "./dist/**/*.js";

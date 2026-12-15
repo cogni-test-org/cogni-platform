@@ -17,9 +17,17 @@ export interface PlatformRoute<Host = unknown> {
   readonly handler: (host: Host) => Promise<{ status: number; body: unknown }> | { status: number; body: unknown };
 }
 
+/** @beta Declarative status badge contributed by a sovereign node plugin. */
+export interface StatusBadge {
+  readonly id: string;
+  readonly label: string;
+  readonly tone?: "ok" | "warn";
+}
+
 export interface NodeExtensions<Host = unknown> {
   readonly tools?: (host: Host) => readonly PlatformTool<Host>[];
   readonly routes?: (host: Host) => readonly PlatformRoute<Host>[];
+  readonly statusBadges?: (host: Host) => readonly StatusBadge[];
 }
 
 export function defineNodeExtensions<Host>(

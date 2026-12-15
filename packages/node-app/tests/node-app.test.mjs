@@ -3,7 +3,7 @@ import test from "node:test";
 import { createNodeHost } from "@cogni-test-org/node-host";
 import { renderAppShellHtml } from "../dist/index.js";
 
-test("renderAppShellHtml renders compiled shell with nav and tools", () => {
+test("renderAppShellHtml renders compiled shell with nav, statusBadges, and tools", () => {
   const host = createNodeHost({
     config: {
       slug: "ui-test",
@@ -19,5 +19,6 @@ test("renderAppShellHtml renders compiled shell with nav and tools", () => {
     navItems: [{ href: "/dashboard", label: "Dashboard" }],
   }, host);
   assert.match(html, /UI Test/);
+  assert.match(html, /Platform 0.2.0/);
   assert.match(html, /core__health/);
 });

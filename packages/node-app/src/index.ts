@@ -30,6 +30,9 @@ export function renderAppShellHtml(config: NodeAppConfig, host: NodeHost): strin
   const navLinks = config.navItems
     .map((item) => `<a class="px-3 py-1 rounded text-sm" href="${escapeHtml(item.href)}">${escapeHtml(item.label)}</a>`)
     .join(" ");
+  const badges = host.statusBadges
+    .map((b) => `<span class="inline-flex px-2 py-0.5 rounded text-xs" data-badge-id="${escapeHtml(b.id)}">${escapeHtml(b.label)}</span>`)
+    .join(" ");
   const toolList = [...host.tools.keys()]
     .map((id) => `<li class="font-mono text-xs">${escapeHtml(id)}</li>`)
     .join("");
@@ -44,7 +47,8 @@ export function renderAppShellHtml(config: NodeAppConfig, host: NodeHost): strin
     </div>
     <nav class="flex gap-2">${navLinks}</nav>
   </header>
-  <main class="mt-6">
+  <main class="mt-6 space-y-4">
+    <div class="flex gap-2" data-badges>${badges}</div>
     <p data-template-id="${escapeHtml(host.config.templateId)}">Node: ${escapeHtml(host.config.slug)} (${escapeHtml(host.config.version ?? "unknown")})</p>
     <ul data-tools>${toolList}</ul>
   </main>

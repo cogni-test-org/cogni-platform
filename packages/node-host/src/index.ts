@@ -12,9 +12,10 @@ import {
   type NodeExtensions,
   type PlatformRoute,
   type PlatformTool,
+  type StatusBadge,
 } from "@cogni-test-org/extension-kit";
 
-export const PLATFORM_TRAIN_VERSION = "0.1.0";
+export const PLATFORM_TRAIN_VERSION = "0.2.0";
 
 export interface NodeHostConfig {
   readonly slug: string;
@@ -30,6 +31,7 @@ export interface NodeHost {
   readonly config: NodeHostConfig;
   readonly tools: ReadonlyMap<string, PlatformTool<NodeHost>>;
   readonly routes: ReadonlyMap<string, PlatformRoute<NodeHost>>;
+  readonly statusBadges: readonly StatusBadge[];
 }
 
 export function createNodeHost(input: {
@@ -39,6 +41,9 @@ export function createNodeHost(input: {
 }): NodeHost {
   const tools = new Map<string, PlatformTool<NodeHost>>();
   const routes = new Map<string, PlatformRoute<NodeHost>>();
+  const statusBadges: StatusBadge[] = [
+    { id: "core.platform", label: `Platform ${PLATFORM_TRAIN_VERSION}`, tone: "ok" },
+  ];
 
   const host: NodeHost = {
     config: {
@@ -48,9 +53,9 @@ export function createNodeHost(input: {
     },
     tools,
     routes,
+    statusBadges,
   };
 
-  // Baseline core tools
   const coreTools: PlatformTool<NodeHost>[] = [
     {
       id: "core__health",
@@ -69,7 +74,6 @@ export function createNodeHost(input: {
   ];
   addOnly(tools, coreTools, (t) => t.id, "core tool");
 
-  // Baseline shared route cores
   const coreRoutes: PlatformRoute<NodeHost>[] = [
     {
       method: "GET",
@@ -129,10 +133,24 @@ export function createNodeHost(input: {
         },
       }),
     },
+    {
+      method: "GET",
+      path: "/api/v1/capabilities",
+      summary: "Platform capability manifest including tools, routes, and badges",
+      handler: (h) => ({
+        status: 200,
+        body: {
+          platformTrain: PLATFORM_TRAIN_VERSION,
+          templateId: h.config.templateId,
+          tools: [...h.tools.keys()],
+          routes: [...h.routes.keys()],
+          statusBadges: h.statusBadges,
+        },
+      }),
+    },
   ];
   addOnly(routes, coreRoutes, (r) => `${r.method} ${r.path}`, "core route");
 
-  // Compose node extensions add-only
   if (input.extensions?.tools) {
     const extTools = input.extensions.tools(host);
     for (const tool of extTools) {
@@ -150,6 +168,16 @@ export function createNodeHost(input: {
       }
     }
     addOnly(routes, extRoutes, (r) => `${r.method} ${r.path}`, "node route");
+  }
+  if (input.extensions?.statusBadges) {
+    const seen = new Set(statusBadges.map((b) => b.id));
+    for (const badge of input.extensions.statusBadges(host)) {
+      if (seen.has(badge.id)) {
+        throw new Error(`NODE_ADDS_ONLY: duplicate statusBadge id "${badge.id}"`);
+      }
+      seen.add(badge.id);
+      statusBadges.push(badge);
+    }
   }
 
   return host;
@@ -210,6 +238,7 @@ export async function runPlatformConformance(host: NodeHost): Promise<{
     "GET /version",
     "GET /.well-known/agent.json",
     "GET /api/v1/info",
+    "GET /api/v1/capabilities",
   ]) {
     const route = host.routes.get(requiredRoute);
     if (!route) {
